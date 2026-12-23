@@ -31,7 +31,7 @@ The simulation combines exact/analytical surface equations, frame-rate-independe
 
 ## Usage
 
-1. Download or clone `Morris-Thorne Wormhole Simulator.html`.
+1. Download or clone `index.html`.
 2. Open it directly in any modern WebGL-capable browser (or serve it via a local static server).
 3. Drag to orbit and scroll to zoom; tune `f` toward `2.74` and click **Inject Exotic Matter** ($\rho < -1.00$) to open the throat.
 
