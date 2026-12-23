@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Morris-Thorne Wormhole Simulator</title>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* ============================================================
+           SELF-CONTAINED OBSERVATORY CSS (NO EXTERNAL CSS FRAMEWORKS)
+           ============================================================ */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #02040a;
+            color: #e2e8f0;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .font-mono-sci {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Glassmorphism Observatory Panel */
+        .sci-panel {
+            background: rgba(5, 10, 22, 0.76);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.24);
+            border-radius: 12px;
+            box-shadow: 0 10px 36px rgba(0, 0, 0, 0.58), inset 0 0 16px rgba(56, 189, 248, 0.04);
+        }
+
+        /* Top-left HUD Container */
+        .hud-header {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: calc(100vw - 24px);
+            max-width: 390px;
+            pointer-events: auto;
+        }
+
+        .hud-card {
+            padding: 12px 16px;
+        }
+
+        .hud-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .hud-title {
+            font-size: 14.5px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: #7dd3fc;
+        }
+
+        .hud-subtitle {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .state-chip {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            background: rgba(245, 158, 11, 0.16);
+            color: #fcd34d;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+
+        .state-chip.stable {
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+            border-color: rgba(52, 211, 153, 0.42);
+        }
+
+        .state-chip.opening {
+            background: rgba(14, 165, 233, 0.18);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.42);
+        }
+
+        .state-chip.locked {
+            background: rgba(139, 92, 246, 0.2);
+            color: #c4b5fd;
+            border-color: rgba(167, 139, 250, 0.42);
+        }
+
+        .state-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #fbbf24;
+            animation: pulseSoft 2s infinite ease-in-out;
+        }
+
+        .state-dot.stable { background: #34d399; }
+        .state-dot.opening { background: #38bdf8; }
+        .state-dot.locked { background: #a78bfa; }
+
+        @keyframes pulseSoft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .equation-box {
+            margin-top: 10px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(56, 189, 248, 0.16);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            color: #bae6fd;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+
+        .equation-sub {
+            color: rgba(196, 181, 253, 0.92);
+        }
+
+        /* Telemetry Table */
+        .telemetry-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 11px;
+        }
+
+        .telemetry-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+            padding-bottom: 5px;
+        }
+
+        .telemetry-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .telemetry-label { color: #94a3b8; }
+        .telemetry-val { font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+        .c-sky { color: #7dd3fc; }
+        .c-violet { color: #c4b5fd; }
+        .c-amber { color: #fcd34d; }
+        .c-emerald { color: #6ee7b7; }
+        .c-cyan { color: #67e8f9; }
+        .c-slate { color: #94a3b8; }
+
+        /* Top-right Controls Toggle */
+        .top-right-bar {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        .btn-toggle {
+            padding: 8px 13px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #bae6fd;
+            cursor: pointer;
+            transition: border-color 0.2s, color 0.2s;
+        }
+
+        .btn-toggle:hover {
+            color: #ffffff;
+            border-color: rgba(56, 189, 248, 0.65);
+        }
+
+        /* Collapsible Right Controls Drawer */
+        .controls-drawer {
+            position: fixed;
+            top: 56px;
+            right: 12px;
+            z-index: 20;
+            width: 310px;
+            max-width: calc(100vw - 24px);
+            max-height: calc(100vh - 76px);
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            pointer-events: auto;
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+        }
+
+        .controls-drawer.collapsed {
+            transform: translateX(calc(100% + 24px));
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.65);
+            padding-bottom: 8px;
+        }
+
+        .drawer-title {
+            font-size: 11.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #7dd3fc;
+        }
+
+        .btn-close {
+            background: transparent;
+            border: none;
+            color: #94a3b8;
+            font-size: 14px;
+            cursor: pointer;
+            padding: 2px 6px;
+        }
+
+        .btn-close:hover { color: #ffffff; }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .control-label-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #e2e8f0;
+        }
+
+        .control-hint-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #94a3b8;
+        }
+
+        /* Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.26);
+            border-radius: 999px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+            cursor: pointer;
+            transition: transform 0.12s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        input[type="range"].accent-violet::-webkit-slider-thumb {
+            background: #a78bfa;
+            box-shadow: 0 0 10px rgba(167, 139, 250, 0.85);
+        }
+        input[type="range"].accent-amber::-webkit-slider-thumb {
+            background: #fbbf24;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.85);
+        }
+
+        /* Resonance Meter */
+        .res-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            margin-top: 2px;
+        }
+
+        .res-fill {
+            height: 100%;
+            width: 2%;
+            background: linear-gradient(90deg, #f59e0b, #38bdf8, #34d399);
+            transition: width 0.15s ease;
+        }
+
+        /* Action Buttons */
+        .btn-inject {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(196, 181, 253, 0.45);
+            background: linear-gradient(135deg, rgba(124, 58, 237, 0.9), rgba(192, 38, 211, 0.88));
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(109, 40, 217, 0.35);
+            transition: filter 0.15s, transform 0.1s;
+        }
+
+        .btn-inject:hover { filter: brightness(1.12); }
+        .btn-inject:active { transform: scale(0.98); }
+
+        .btn-reset {
+            width: 100%;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            background: rgba(14, 165, 233, 0.16);
+            color: #bae6fd;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+        }
+
+        .btn-reset:hover { background: rgba(14, 165, 233, 0.28); }
+        .btn-reset:active { transform: scale(0.98); }
+
+        /* Visualization Layer Checkboxes */
+        .layers-section {
+            border-top: 1px solid rgba(51, 65, 85, 0.65);
+            padding-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .layers-heading {
+            font-size: 10.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #94a3b8;
+        }
+
+        .chk-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            color: #e2e8f0;
+            cursor: pointer;
+        }
+
+        .sci-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 15px;
+            height: 15px;
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            border-radius: 4px;
+            background: rgba(15, 23, 42, 0.75);
+            cursor: pointer;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .sci-checkbox:checked {
+            background: #0284c7;
+            border-color: #38bdf8;
+        }
+
+        .sci-checkbox:checked::after {
+            content: '✓';
+            position: absolute;
+            top: -1px;
+            left: 2.5px;
+            font-size: 11px;
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .ref-box {
+            border-radius: 8px;
+            background: rgba(2, 6, 23, 0.65);
+            border: 1px solid rgba(51, 65, 85, 0.65);
+            padding: 9px 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+
+        .ref-sub {
+            color: #94a3b8;
+            margin-top: 3px;
+        }
+
+        /* Bottom Instruction Pill */
+        .bottom-pill {
+            position: fixed;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            padding: 7px 18px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            color: #cbd5e1;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 640px) {
+            .bottom-pill { display: none; }
+            .hud-header { max-width: calc(100vw - 110px); }
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D WebGL Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Left: Title, Metric Equations & Live Telemetry -->
+    <header class="hud-header">
+        <div class="sci-panel hud-card">
+            <div class="hud-title-row">
+                <h1 class="hud-title">Morris-Thorne Wormhole Simulator</h1>
+                <span id="state-chip" class="state-chip">
+                    <span id="state-dot" class="state-dot"></span>
+                    <span id="state-label">FLAT / CLOSED</span>
+                </span>
+            </div>
+            <p class="hud-subtitle">General Relativity &bull; Null Geodesics &bull; Quantum Foam</p>
+            <div class="equation-box">
+                <div>ds² = -c²dt² + dl² + (b₀² + l²)(dθ² + sin²θ dφ²)</div>
+                <div class="equation-sub">NEC Violation: ρ + pᵣ &lt; 0 &nbsp;|&nbsp; ΔE·Δt ≥ ħ/2</div>
+            </div>
+        </div>
+
+        <div class="sci-panel hud-card">
+            <div class="telemetry-list">
+                <div class="telemetry-row">
+                    <span class="telemetry-label">Throat Radius (b₀)</span>
+                    <span id="tel-b0" class="telemetry-val c-sky">0.00 m*</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-label">Exotic Matter Density (ρ)</span>
+                    <span id="tel-rho" class="telemetry-val c-violet">0.00 ρ₀</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-label">NEC Status</span>
+                    <span id="tel-nec" class="telemetry-val c-amber">Satisfied (ρ + pᵣ ≥ 0)</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-label">Flare-Out Condition</span>
+                    <span id="tel-flare" class="telemetry-val c-slate">Inactive</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-label">Deflection Angle (α)</span>
+                    <span id="tel-alpha" class="telemetry-val c-cyan">0.00°</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-label">Uncertainty (ΔE·Δt / ħ)</span>
+                    <span id="tel-uncertainty" class="telemetry-val c-sky">0.50 (Nominal)</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Top Right: Controls Drawer Toggle -->
+    <div class="top-right-bar">
+        <button id="btn-toggle-drawer" class="sci-panel btn-toggle">⚙ Controls</button>
+    </div>
+
+    <!-- Right Collapsible Scientific Control Panel -->
+    <aside id="controls-drawer" class="sci-panel controls-drawer">
+        <div class="drawer-header">
+            <h2 class="drawer-title">Physics Parameters</h2>
+            <button id="btn-close-drawer" class="btn-close" title="Collapse Panel">✕</button>
+        </div>
+
+        <div class="control-group">
+            <div class="control-label-row">
+                <span>Quantum Scan Frequency (f)</span>
+                <span id="val-freq" class="font-mono-sci c-amber">1.00</span>
+            </div>
+            <input type="range" id="slider-freq" class="accent-amber" min="0.5" max="5.0" step="0.02" value="1.00">
+            <div class="res-track"><div id="resonance-bar" class="res-fill"></div></div>
+            <div class="control-hint-row">
+                <span>Resonance Stability</span>
+                <span id="val-res" class="font-mono-sci c-emerald">1%</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="control-label-row">
+                <span>Exotic Matter Density (ρ)</span>
+                <span id="val-rho" class="font-mono-sci c-violet">0.00</span>
+            </div>
+            <input type="range" id="slider-rho" class="accent-violet" min="-2.5" max="0.0" step="0.05" value="0.00">
+            <div class="control-hint-row font-mono-sci">
+                <span>Negative (ρ &lt; 0)</span>
+                <span>Threshold: -1.00</span>
+            </div>
+        </div>
+
+        <button id="btn-inject" class="btn-inject">✦ Inject Exotic Matter</button>
+
+        <div class="control-group">
+            <div class="control-label-row">
+                <span>Throat Radius (b₀) Target</span>
+                <span id="val-b0" class="font-mono-sci c-sky">2.60</span>
+            </div>
+            <input type="range" id="slider-b0" min="0.5" max="4.2" step="0.05" value="2.60">
+        </div>
+
+        <div class="control-group">
+            <div class="control-label-row">
+                <span>Light Bending / Lensing</span>
+                <span id="val-lens" class="font-mono-sci c-cyan">1.55</span>
+            </div>
+            <input type="range" id="slider-lens" min="0.0" max="2.8" step="0.05" value="1.55">
+        </div>
+
+        <div class="layers-section">
+            <span class="layers-heading">Visualization Layers</span>
+            <label class="chk-row">
+                <input type="checkbox" id="chk-flamm" class="sci-checkbox" checked>
+                <span>Flamm's Paraboloid Embedding</span>
+            </label>
+            <label class="chk-row">
+                <input type="checkbox" id="chk-foam" class="sci-checkbox" checked>
+                <span>Quantum Foam Spacetime Fabric</span>
+            </label>
+            <label class="chk-row">
+                <input type="checkbox" id="chk-rays" class="sci-checkbox" checked>
+                <span>Null Geodesic Light Rays</span>
+            </label>
+        </div>
+
+        <div class="ref-box">
+            <div>Flamm: z(r) = ±b₀ ln(r/b₀ + √((r/b₀)²-1))</div>
+            <div class="ref-sub">Flare-out: b'(r₀) &lt; 1 &nbsp;|&nbsp; α ≈ 4GM / c²b</div>
+        </div>
+
+        <button id="btn-reset" class="btn-reset">↺ Reset (Close)</button>
+    </aside>
+
+    <!-- Bottom Instruction Pill -->
+    <footer class="sci-panel bottom-pill">
+        1) Tune <span class="c-amber">f ≈ 2.74</span> to stabilize quantum foam &bull; 2) Click <span class="c-violet">Inject Exotic Matter</span> (ρ &lt; -1.00) to open the throat.
+    </footer>
+
+    <script>
+        // ============================================================
+        // 0. CORE THREE.JS INITIALIZATION (DECLARED FIRST!)
+        // ============================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x02040a, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(
+            52,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            300
+        );
+        camera.position.set(0, 10.5, 21.5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setClearColor(0x02040a, 1);
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 6;
+        controls.maxDistance = 58;
+        controls.maxPolarAngle = Math.PI * 0.92;
+
+        // ============================================================
+        // 1. PHYSICS PARAMETERS & DOM REFERENCES
+        // ============================================================
+        const RESONANCE_TARGET = 2.74;
+        const STABLE_RHO_THRESHOLD = -1.00;
+
+        const Params = {
+            freq: 1.00,
+            resonance: 0.01,
+            rho: 0.00,          // Current animated exotic matter density
+            targetRho: 0.00,    // Target density set by slider / inject button
+            b0: 0.00,           // Live animated throat radius
+            targetB0: 2.60,     // Target throat radius once open
+            lensStrength: 1.55,
+            openness: 0.00,     // 0 = closed flat Minkowski, 1 = fully open bridge
+            injecting: false,
+            injectTimer: 0.0,
+            collapsing: false,
+            showFlamm: true,
+            showFoam: true,
+            showRays: true
+        };
+
+        const ui = {
+            stateChip: document.getElementById('state-chip'),
+            stateDot: document.getElementById('state-dot'),
+            stateLabel: document.getElementById('state-label'),
+            telB0: document.getElementById('tel-b0'),
+            telRho: document.getElementById('tel-rho'),
+            telNec: document.getElementById('tel-nec'),
+            telFlare: document.getElementById('tel-flare'),
+            telAlpha: document.getElementById('tel-alpha'),
+            telUnc: document.getElementById('tel-uncertainty'),
+            sliderFreq: document.getElementById('slider-freq'),
+            sliderRho: document.getElementById('slider-rho'),
+            sliderB0: document.getElementById('slider-b0'),
+            sliderLens: document.getElementById('slider-lens'),
+            valFreq: document.getElementById('val-freq'),
+            valRho: document.getElementById('val-rho'),
+            valB0: document.getElementById('val-b0'),
+            valLens: document.getElementById('val-lens'),
+            valRes: document.getElementById('val-res'),
+            resBar: document.getElementById('resonance-bar'),
+            btnInject: document.getElementById('btn-inject'),
+            btnReset: document.getElementById('btn-reset'),
+            chkFlamm: document.getElementById('chk-flamm'),
+            chkFoam: document.getElementById('chk-foam'),
+            chkRays: document.getElementById('chk-rays'),
+            drawer: document.getElementById('controls-drawer'),
+            btnToggle: document.getElementById('btn-toggle-drawer'),
+            btnClose: document.getElementById('btn-close-drawer')
+        };
+
+        // ============================================================
+        // 2. DEEP-SPACE BACKGROUND STARS & FLAT MINKOWSKI GRID
+        // ============================================================
+        const starGeo = new THREE.BufferGeometry();
+        const STAR_COUNT = 2200;
+        const starPos = new Float32Array(STAR_COUNT * 3);
+        const starCol = new Float32Array(STAR_COUNT * 3);
+
+        for (let i = 0; i < STAR_COUNT; i++) {
+            const r = 55 + Math.random() * 110;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            starPos[i * 3 + 1] = r * Math.cos(phi);
+            starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+            const tint = Math.random();
+            starCol[i * 3] = tint > 0.7 ? 0.75 : 0.92;
+            starCol[i * 3 + 1] = tint > 0.35 ? 0.88 : 0.76;
+            starCol[i * 3 + 2] = 1.0;
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+
+        const stars = new THREE.Points(
+            starGeo,
+            new THREE.PointsMaterial({
+                size: 0.42,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.82
+            })
+        );
+        scene.add(stars);
+
+        const flatGrid = new THREE.GridHelper(32, 24, 0x1e3a5f, 0x0f1f38);
+        flatGrid.material.transparent = true;
+        flatGrid.material.opacity = 0.45;
+        scene.add(flatGrid);
+
+        // ============================================================
+        // 3. GLSL GRAVITATIONAL LENSING / EINSTEIN RING SHADER
+        // ============================================================
+        const lensingUniforms = {
+            uTime: { value: 0 },
+            uB0: { value: 0 },
+            uOpenness: { value: 0 },
+            uLensStrength: { value: 1.55 },
+            uResonance: { value: 0 }
+        };
+
+        const lensingSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(1, 64, 64),
+            new THREE.ShaderMaterial({
+                uniforms: lensingUniforms,
+                transparent: true,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending,
+                vertexShader: `
+                    varying vec3 vNormal;
+                    varying vec3 vViewPos;
+                    varying vec3 vWorldPos;
+                    void main() {
+                        vNormal = normalize(normalMatrix * normal);
+                        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                        vViewPos = -mvPos.xyz;
+                        vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+                        gl_Position = projectionMatrix * mvPos;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform float uOpenness;
+                    uniform float uLensStrength;
+                    uniform float uResonance;
+                    varying vec3 vNormal;
+                    varying vec3 vViewPos;
+                    varying vec3 vWorldPos;
+
+                    void main() {
+                        vec3 viewDir = normalize(vViewPos);
+                        float ndotv = abs(dot(normalize(vNormal), viewDir));
+
+                        // Fresnel-based Einstein ring near the throat horizon
+                        float fresnel = pow(1.0 - ndotv, 2.6);
+                        float ringPeak = exp(-pow((ndotv - 0.18) / 0.13, 2.0));
+
+                        // Subtle swirling photon-sphere shimmer
+                        float angle = atan(vWorldPos.z, vWorldPos.x);
+                        float swirl = 0.5 + 0.5 * sin(angle * 7.0 - uTime * 2.4 + vWorldPos.y * 3.0);
+
+                        vec3 cyan = vec3(0.18, 0.78, 1.0);
+                        vec3 violet = vec3(0.66, 0.35, 1.0);
+                        vec3 gold = vec3(1.0, 0.84, 0.42);
+
+                        vec3 color = mix(cyan, violet, swirl * 0.65);
+                        color = mix(color, gold, ringPeak * 0.55);
+
+                        float intensity = (fresnel * 0.85 + ringPeak * 1.15) * (0.45 + 0.55 * uLensStrength * 0.45);
+                        float alpha = clamp(intensity * uOpenness * (0.7 + 0.3 * uResonance), 0.0, 0.92);
+
+                        gl_FragColor = vec4(color * (1.2 + ringPeak * 0.8), alpha);
+                    }
+                `
+            })
+        );
+        lensingSphere.visible = false;
+        scene.add(lensingSphere);
+
+        // ============================================================
+        // 4. FLAMM'S PARABOLOID EMBEDDING GEOMETRY
+        // ============================================================
+        const flammGroup = new THREE.Group();
+        scene.add(flammGroup);
+
+        const FLAMM_R_STEPS = 24;
+        const FLAMM_PHI_STEPS = 48;
+        const flammVerts = FLAMM_R_STEPS * FLAMM_PHI_STEPS;
+
+        function createFlammSheet(colorHex, opacity) {
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(flammVerts * 3);
+            const indices = [];
+
+            for (let r = 0; r < FLAMM_R_STEPS - 1; r++) {
+                for (let p = 0; p < FLAMM_PHI_STEPS; p++) {
+                    const pNext = (p + 1) % FLAMM_PHI_STEPS;
+                    const a = r * FLAMM_PHI_STEPS + p;
+                    const b = r * FLAMM_PHI_STEPS + pNext;
+                    const c = (r + 1) * FLAMM_PHI_STEPS + p;
+                    const d = (r + 1) * FLAMM_PHI_STEPS + pNext;
+                    indices.push(a, b, d, a, d, c);
+                }
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                wireframe: true,
+                transparent: true,
+                opacity: opacity,
+                depthWrite: false
+            });
+            return new THREE.Mesh(geo, mat);
+        }
+
+        const flammUpper = createFlammSheet(0x38bdf8, 0.38);
+        const flammLower = createFlammSheet(0xa78bfa, 0.34);
+        flammGroup.add(flammUpper, flammLower);
+
+        function updateFlammGeometry() {
+            const open = Params.openness;
+            flammGroup.visible = Params.showFlamm && open > 0.015;
+            if (!flammGroup.visible) return;
+
+            const effB0 = Math.max(0.25, Params.b0);
+            const maxR = effB0 + 9.5;
+            const upPos = flammUpper.geometry.attributes.position.array;
+            const loPos = flammLower.geometry.attributes.position.array;
+
+            flammUpper.material.opacity = 0.42 * open;
+            flammLower.material.opacity = 0.36 * open;
+
+            for (let ri = 0; ri < FLAMM_R_STEPS; ri++) {
+                const u = ri / (FLAMM_R_STEPS - 1);
+                const r = effB0 + Math.pow(u, 1.35) * (maxR - effB0);
+                const ratio = Math.max(1.0, r / effB0);
+                const z = effB0 * Math.log(ratio + Math.sqrt(ratio * ratio - 1.0)) * 0.72 * open;
+
+                for (let pi = 0; pi < FLAMM_PHI_STEPS; pi++) {
+                    const phi = (pi / FLAMM_PHI_STEPS) * Math.PI * 2;
+                    const idx = (ri * FLAMM_PHI_STEPS + pi) * 3;
+                    const x = r * Math.cos(phi);
+                    const yZ = r * Math.sin(phi);
+
+                    upPos[idx] = x;
+                    upPos[idx + 1] = z;
+                    upPos[idx + 2] = yZ;
+
+                    loPos[idx] = x;
+                    loPos[idx + 1] = -z;
+                    loPos[idx + 2] = yZ;
+                }
+            }
+            flammUpper.geometry.attributes.position.needsUpdate = true;
+            flammLower.geometry.attributes.position.needsUpdate = true;
+        }
+
+        // ============================================================
+        // 5. QUANTUM FOAM SPACETIME FABRIC (PLANCK-SCALE MANIFOLD)
+        // ============================================================
+        const FOAM_SEGMENTS = 72;
+        const FOAM_SIZE = 28;
+        const foamGroup = new THREE.Group();
+        scene.add(foamGroup);
+
+        const foamPlaneGeo = new THREE.PlaneGeometry(FOAM_SIZE, FOAM_SIZE, FOAM_SEGMENTS, FOAM_SEGMENTS);
+        foamPlaneGeo.rotateX(-Math.PI / 2);
+
+        const foamVertCount = foamPlaneGeo.attributes.position.count;
+        const foamBaseXZ = new Float32Array(foamVertCount * 2);
+        const foamColors = new Float32Array(foamVertCount * 3);
+
+        for (let i = 0; i < foamVertCount; i++) {
+            foamBaseXZ[i * 2] = foamPlaneGeo.attributes.position.getX(i);
+            foamBaseXZ[i * 2 + 1] = foamPlaneGeo.attributes.position.getZ(i);
+            foamColors[i * 3] = 0.1;
+            foamColors[i * 3 + 1] = 0.55;
+            foamColors[i * 3 + 2] = 0.9;
+        }
+        foamPlaneGeo.setAttribute('color', new THREE.BufferAttribute(foamColors, 3));
+
+        const foamSurfaceMat = new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.34,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const foamSurface = new THREE.Mesh(foamPlaneGeo, foamSurfaceMat);
+
+        const foamWireMat = new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.52,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const foamWire = new THREE.Mesh(foamPlaneGeo, foamWireMat);
+
+        foamGroup.add(foamSurface, foamWire);
+
+        // İkinci uzay-zamanın köpüğü (boğaz açıldıkça görünür)
+        const foamUpperGeo = foamPlaneGeo.clone();
+        const foamUpperSurfaceMat = foamSurfaceMat.clone();
+        const foamUpperWireMat = foamWireMat.clone();
+        foamGroup.add(new THREE.Mesh(foamUpperGeo, foamUpperSurfaceMat), new THREE.Mesh(foamUpperGeo, foamUpperWireMat));
+
+        // Egzotik maddenin temas ettiği, sabit kalan bölge
+        const Lock = { on: false, radius: 2.6, edge: 0.9, time: 0, pos: null, col: null };
+
+        const exoticMarker = new THREE.Group();
+        const exoticCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.38),
+            new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+        const exoticBorder = new THREE.Mesh(new THREE.TorusGeometry(Lock.radius, 0.025, 8, 96),
+            new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.7 }));
+        exoticBorder.rotation.x = Math.PI / 2;
+        exoticMarker.add(exoticCore, exoticBorder);
+        exoticMarker.visible = false;
+        scene.add(exoticMarker);
+
+        function updateExoticLock(time) {
+            const placed = Params.targetRho < -0.25;
+            if (placed && !Lock.on) {
+                Lock.on = true;
+                Lock.time = time;
+                Lock.pos = foamPlaneGeo.attributes.position.array.slice();
+                Lock.col = foamPlaneGeo.attributes.color.array.slice();
+                // Merkez köşe noktasının o anki yüksekliği: egzotik maddenin yeri
+                const mid = (FOAM_SEGMENTS / 2) * (FOAM_SEGMENTS + 1) + FOAM_SEGMENTS / 2;
+                exoticCore.position.y = Lock.pos[mid * 3 + 1];
+                exoticBorder.position.y = 0;
+            } else if (!placed) {
+                Lock.on = false;
+            }
+            exoticMarker.visible = Lock.on;
+        }
+
+        function sampleQuantumNoise(x, z, t, freq) {
+            const w1 = Math.sin(x * 0.85 + t * freq * 1.15) * Math.cos(z * 0.78 - t * freq * 0.95);
+            const w2 = Math.sin((x * 1.7 + z * 1.35) + t * freq * 1.8) * 0.5;
+            const w3 = Math.cos((x * 2.9 - z * 2.4) - t * freq * 2.5) * 0.25;
+            const w4 = Math.sin(Math.sqrt(x * x + z * z) * 2.6 - t * freq * 2.2) * 0.35;
+            return (w1 + w2 + w3 + w4) / 2.1;
+        }
+
+        function updateQuantumFoamFabric(time) {
+            foamGroup.visible = Params.showFoam;
+            if (!foamGroup.visible) return;
+
+            const pos = foamPlaneGeo.attributes.position.array;
+            const col = foamPlaneGeo.attributes.color.array;
+            const res = Params.resonance;
+            const open = Params.openness;
+            const effB0 = Math.max(0.25, Params.b0);
+            const freq = Params.freq;
+            const upPos = foamUpperGeo.attributes.position.array;
+            const upCol = foamUpperGeo.attributes.color.array;
+            const twin = Math.min(1.0, open * 2.5);
+
+            foamSurfaceMat.opacity = 0.32 + res * 0.14 - open * 0.08;
+            foamWireMat.opacity = 0.48 + res * 0.18 - open * 0.10;
+
+            foamUpperSurfaceMat.opacity = foamSurfaceMat.opacity * twin;
+            foamUpperWireMat.opacity = foamWireMat.opacity * twin;
+
+            for (let i = 0; i < foamVertCount; i++) {
+                const bx = foamBaseXZ[i * 2];
+                const bz = foamBaseXZ[i * 2 + 1];
+                const r = Math.sqrt(bx * bx + bz * bz) + 0.0001;
+
+                const noise = sampleQuantumNoise(bx, bz, time, freq);
+                const radialFade = Math.exp(-Math.pow(r / 13.5, 2.0));
+
+                const throatSmooth = open > 0.01 ? (1.0 - Math.exp(-Math.pow(r / (effB0 * 1.35), 2.0)) * open * 0.88) : 1.0;
+                const roughnessAmp = (0.42 + (1.0 - res) * 0.38) * radialFade * throatSmooth;
+
+                const seedEnvelope = Math.exp(-Math.pow(r / 3.2, 2.0));
+                const pulse = Math.sin(time * 4.5 - r * 2.1) * 0.5 + 0.5;
+                const dimpleDepth = -res * (1.15 + pulse * 0.65) * seedEnvelope * (1.0 - open * 0.6);
+
+                let throatY = 0.0;
+                if (open > 0.005) {
+                    const clampedR = Math.max(effB0 + 0.02, r);
+                    const ratio = clampedR / effB0;
+                    const flammZ = -effB0 * Math.log(ratio + Math.sqrt(ratio * ratio - 1.0));
+                    throatY = flammZ * open * 0.85;
+                }
+
+                const y = noise * roughnessAmp + dimpleDepth + throatY;
+                const pinch = 1.0 - (res * 0.08 * seedEnvelope) - (open * 0.14 * Math.exp(-r / 5.5));
+                pos[i * 3] = bx * pinch;
+                pos[i * 3 + 1] = y;
+                pos[i * 3 + 2] = bz * pinch;
+
+                const normH = Math.max(-1.0, Math.min(1.0, (noise * roughnessAmp * 1.45)));
+                const peakMix = Math.max(0.0, normH);
+                const troughMix = Math.max(0.0, -normH);
+                const seedGlow = res * seedEnvelope;
+
+                const cr = 0.08 + peakMix * 0.62 + seedGlow * 0.85;
+                const cg = 0.52 - peakMix * 0.22 + troughMix * 0.35 + seedGlow * 0.28;
+                const cb = 0.88 + troughMix * 0.12 + peakMix * 0.10 - seedGlow * 0.15;
+
+                const edgeFade = Math.max(0.12, Math.exp(-Math.pow(r / 15.0, 2.8)));
+                col[i * 3] = Math.min(1.0, cr * edgeFade);
+                col[i * 3 + 1] = Math.min(1.0, cg * edgeFade);
+                col[i * 3 + 2] = Math.min(1.0, cb * edgeFade);
+
+                // Diğer uzay-zaman: kendi dalgalanmasıyla, ters yöne açılan köpük
+                const nU = sampleQuantumNoise(bx + 11.3, bz - 7.7, time, freq);
+                const hU = Math.max(-1.0, Math.min(1.0, nU * roughnessAmp * 1.45));
+                const pU = Math.max(0.0, hU);
+                const tU = Math.max(0.0, -hU);
+                upPos[i * 3] = bx * pinch;
+                upPos[i * 3 + 1] = nU * roughnessAmp - dimpleDepth - throatY;
+                upPos[i * 3 + 2] = bz * pinch;
+                upCol[i * 3] = Math.min(1.0, (0.08 + pU * 0.62 + seedGlow * 0.85) * edgeFade);
+                upCol[i * 3 + 1] = Math.min(1.0, (0.52 - pU * 0.22 + tU * 0.35 + seedGlow * 0.28) * edgeFade);
+                upCol[i * 3 + 2] = Math.min(1.0, (0.88 + tU * 0.12 + pU * 0.10 - seedGlow * 0.15) * edgeFade);
+
+                // Temas bölgesi: iki yüzey de yerleştirme anındaki aynı hâlde kalır
+                if (Lock.on) {
+                    const k = Math.max(0.0, Math.min(1.0, (Lock.radius + Lock.edge - r) / Lock.edge));
+                    const w = k * k * (3.0 - 2.0 * k);
+                    if (w > 0) {
+                        for (let j = i * 3; j < i * 3 + 3; j++) {
+                            pos[j] += (Lock.pos[j] - pos[j]) * w;
+                            col[j] += (Lock.col[j] - col[j]) * w;
+                            upPos[j] += (Lock.pos[j] - upPos[j]) * w;
+                            upCol[j] += (Lock.col[j] - upCol[j]) * w;
+                        }
+                    }
+                }
+            }
+            foamUpperGeo.attributes.position.needsUpdate = true;
+            foamUpperGeo.attributes.color.needsUpdate = true;
+
+            foamPlaneGeo.attributes.position.needsUpdate = true;
+            foamPlaneGeo.attributes.color.needsUpdate = true;
+        }
+
+        // ============================================================
+        // 6. 3D NULL GEODESICS (DYNAMICALLY BENDING LIGHT RAYS)
+        // ============================================================
+        const raysGroup = new THREE.Group();
+        scene.add(raysGroup);
+        const RAY_COUNT = 12;
+        const RAY_STEPS = 76;
+        const rayLines = [];
+
+        for (let i = 0; i < RAY_COUNT; i++) {
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAY_STEPS * 3), 3));
+            const isClose = i % 2 === 0;
+            const mat = new THREE.LineBasicMaterial({
+                color: isClose ? 0xfbbf24 : 0x38bdf8,
+                transparent: true,
+                opacity: 0.0
+            });
+            const line = new THREE.Line(geo, mat);
+            line.userData = {
+                impactParam: 1.4 + (i / (RAY_COUNT - 1)) * 5.4,
+                azimuth: (i / RAY_COUNT) * Math.PI * 2
+            };
+            raysGroup.add(line);
+            rayLines.push(line);
+        }
+
+        function updateNullGeodesics(time) {
+            const open = Params.openness;
+            raysGroup.visible = Params.showRays && open > 0.015;
+            if (!raysGroup.visible) return;
+
+            const b0 = Params.b0;
+            const bendPower = Params.lensStrength * open;
+
+            rayLines.forEach((line, idx) => {
+                line.material.opacity = 0.78 * open;
+                const pos = line.geometry.attributes.position.array;
+                const b = line.userData.impactParam;
+                const phi = line.userData.azimuth + time * 0.06;
+                const cosP = Math.cos(phi);
+                const sinP = Math.sin(phi);
+
+                for (let s = 0; s < RAY_STEPS; s++) {
+                    const t = (s / (RAY_STEPS - 1)) * 2 - 1;
+                    const xLocal = t * 14.0;
+                    const rApprox = Math.sqrt(xLocal * xLocal + b * b);
+                    const deflect = (bendPower * b0 * 2.3) / (rApprox + 0.55);
+                    const yLocal = (t * t - 0.22) * deflect * (idx % 2 === 0 ? -1 : 1) * 0.65;
+
+                    pos[s * 3] = xLocal * cosP - (b - deflect) * sinP;
+                    pos[s * 3 + 1] = yLocal * 2.2;
+                    pos[s * 3 + 2] = xLocal * sinP + (b - deflect) * cosP;
+                }
+                line.geometry.attributes.position.needsUpdate = true;
+            });
+        }
+
+        // ============================================================
+        // 7. EXOTIC MATTER INJECTION PULSE RING (NON-DUST VISUAL)
+        // ============================================================
+        const injectRing = new THREE.Mesh(
+            new THREE.TorusGeometry(4.5, 0.06, 16, 80),
+            new THREE.MeshBasicMaterial({
+                color: 0xc084fc,
+                transparent: true,
+                opacity: 0.0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        injectRing.rotation.x = Math.PI / 2;
+        scene.add(injectRing);
+
+        // ============================================================
+        // 8. LIVE TELEMETRY & UI EVENT HANDLERS
+        // ============================================================
+        function updateTelemetry() {
+            const diff = Math.abs(Params.freq - RESONANCE_TARGET);
+            Params.resonance = Math.exp(-(diff * diff) / 0.42);
+
+            const isNecViolated = Params.rho <= STABLE_RHO_THRESHOLD;
+            const alphaDeg = (Params.lensStrength * (Params.b0 / 2.2) * 48.0 * Params.openness).toFixed(2);
+            const uncertainty = (0.5 + Params.resonance * 2.1).toFixed(2);
+
+            ui.telB0.textContent = `${Params.b0.toFixed(2)} m*`;
+            ui.telRho.textContent = `${Params.rho.toFixed(2)} ρ₀`;
+            ui.telAlpha.textContent = `${alphaDeg}°`;
+            ui.telUnc.textContent = `${uncertainty} ${Params.resonance > 0.80 ? '(Peak ΔE)' : '(Nominal)'}`;
+
+            ui.valRho.textContent = Params.targetRho.toFixed(2);
+            ui.valB0.textContent = Params.targetB0.toFixed(2);
+            ui.valFreq.textContent = Params.freq.toFixed(2);
+            ui.valLens.textContent = Params.lensStrength.toFixed(2);
+            ui.valRes.textContent = `${Math.round(Params.resonance * 100)}%`;
+            ui.resBar.style.width = `${Math.round(Params.resonance * 100)}%`;
+
+            if (isNecViolated && Params.openness > 0.72) {
+                ui.telNec.textContent = "VIOLATED (ρ + pᵣ < 0)";
+                ui.telNec.className = "telemetry-val c-emerald";
+                ui.telFlare.textContent = "Satisfied (b'(r₀) < 1)";
+                ui.telFlare.className = "telemetry-val c-emerald";
+                ui.stateLabel.textContent = "TRAVERSABLE BRIDGE STABLE";
+                ui.stateChip.className = "state-chip stable";
+                ui.stateDot.className = "state-dot stable";
+            } else if (isNecViolated || Params.openness > 0.08) {
+                ui.telNec.textContent = "VIOLATED (Opening...)";
+                ui.telNec.className = "telemetry-val c-sky";
+                ui.telFlare.textContent = "Throat Expanding";
+                ui.telFlare.className = "telemetry-val c-sky";
+                ui.stateLabel.textContent = "NEC VIOLATED • OPENING";
+                ui.stateChip.className = "state-chip opening";
+                ui.stateDot.className = "state-dot opening";
+            } else if (Params.resonance > 0.80) {
+                ui.telNec.textContent = "Satisfied (ρ + pᵣ ≥ 0)";
+                ui.telNec.className = "telemetry-val c-violet";
+                ui.telFlare.textContent = "Awaiting Exotic Matter";
+                ui.telFlare.className = "telemetry-val c-violet";
+                ui.stateLabel.textContent = "RESONANCE LOCKED";
+                ui.stateChip.className = "state-chip locked";
+                ui.stateDot.className = "state-dot locked";
+            } else {
+                ui.telNec.textContent = "Satisfied (ρ + pᵣ ≥ 0)";
+                ui.telNec.className = "telemetry-val c-amber";
+                ui.telFlare.textContent = "Inactive";
+                ui.telFlare.className = "telemetry-val c-slate";
+                ui.stateLabel.textContent = "FLAT / CLOSED";
+                ui.stateChip.className = "state-chip";
+                ui.stateDot.className = "state-dot";
+            }
+        }
+
+        ui.sliderFreq.addEventListener('input', (e) => {
+            Params.freq = parseFloat(e.target.value);
+            updateTelemetry();
+        });
+
+        ui.sliderRho.addEventListener('input', (e) => {
+            Params.targetRho = parseFloat(e.target.value);
+            Params.collapsing = false;
+            updateTelemetry();
+        });
+
+        ui.sliderB0.addEventListener('input', (e) => {
+            Params.targetB0 = parseFloat(e.target.value);
+            updateTelemetry();
+        });
+
+        ui.sliderLens.addEventListener('input', (e) => {
+            Params.lensStrength = parseFloat(e.target.value);
+            updateTelemetry();
+        });
+
+        ui.btnInject.addEventListener('click', () => {
+            Params.collapsing = false;
+            Params.injecting = true;
+            Params.injectTimer = 2.4;
+            Params.targetRho = -1.85;
+            ui.sliderRho.value = Params.targetRho.toFixed(2);
+            updateTelemetry();
+        });
+
+        ui.btnReset.addEventListener('click', () => {
+            Params.collapsing = true;
+            Params.injecting = false;
+            Params.injectTimer = 0.0;
+            Params.targetRho = 0.00;
+            ui.sliderRho.value = '0.00';
+            controls.target.set(0, 0, 0);
+            updateTelemetry();
+        });
+
+        ui.chkFlamm.addEventListener('change', (e) => { Params.showFlamm = e.target.checked; });
+        ui.chkFoam.addEventListener('change', (e) => { Params.showFoam = e.target.checked; foamGroup.visible = Params.showFoam; });
+        ui.chkRays.addEventListener('change', (e) => { Params.showRays = e.target.checked; });
+
+        ui.btnToggle.addEventListener('click', () => ui.drawer.classList.toggle('collapsed'));
+        ui.btnClose.addEventListener('click', () => ui.drawer.classList.add('collapsed'));
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ============================================================
+        // 9. MAIN ANIMATION LOOP
+        // ============================================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const t = clock.elapsedTime;
+
+            // Smoothly ramp negative energy density (ρ)
+            const rhoRate = Params.collapsing ? 1.8 : 0.78;
+            Params.rho += (Params.targetRho - Params.rho) * (1 - Math.exp(-rhoRate * dt));
+
+            // Throat opening driven by NEC violation (ρ < -1.00)
+            let desiredOpen = 0.0;
+            if (Params.rho < STABLE_RHO_THRESHOLD) {
+                const excess = Math.min(1.0, (Math.abs(Params.rho) - 1.0) / 0.85);
+                const resonanceFactor = 0.55 + 0.45 * Params.resonance;
+                desiredOpen = excess * resonanceFactor;
+            } else if (Params.rho < -0.25) {
+                desiredOpen = ((Math.abs(Params.rho) - 0.25) / 0.75) * 0.12;
+            }
+
+            const openRate = Params.collapsing ? 1.4 : 0.85;
+            Params.openness += (desiredOpen - Params.openness) * (1 - Math.exp(-openRate * dt));
+            if (Params.openness < 0.002) Params.openness = 0.0;
+
+            const desiredB0 = Params.targetB0 * Params.openness;
+            Params.b0 += (desiredB0 - Params.b0) * (1 - Math.exp(-1.6 * dt));
+            if (Params.b0 < 0.005) Params.b0 = 0.0;
+
+            // Update GLSL gravitational lensing sphere
+            updateExoticLock(t);
+            lensingUniforms.uTime.value = Lock.on ? Lock.time : t;
+            lensingUniforms.uB0.value = Params.b0;
+            lensingUniforms.uOpenness.value = Params.openness;
+            lensingUniforms.uLensStrength.value = Params.lensStrength;
+            lensingUniforms.uResonance.value = Params.resonance;
+
+            lensingSphere.visible = Params.openness > 0.025 && Params.lensStrength > 0.01;
+            lensingSphere.scale.setScalar(Math.max(0.01, Params.b0 * 0.96));
+
+            // Update exotic matter injection wave ring
+            if (Params.injecting) {
+                Params.injectTimer -= dt;
+                const prog = 1.0 - Math.max(0, Params.injectTimer / 2.4);
+                injectRing.scale.setScalar(Math.max(0.15, 2.2 - prog * 1.95));
+                injectRing.material.opacity = Math.sin(prog * Math.PI) * 0.85;
+                if (Params.injectTimer <= 0) {
+                    Params.injecting = false;
+                    injectRing.material.opacity = 0.0;
+                }
+            }
+
+            updateFlammGeometry();
+            updateQuantumFoamFabric(t);
+            updateNullGeodesics(t);
+
+            flatGrid.material.opacity = 0.45 * (1.0 - Math.min(1.0, Params.openness * 2.5));
+            stars.rotation.y += 0.00018;
+
+            updateTelemetry();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        updateTelemetry();
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
