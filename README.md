@@ -2,6 +2,8 @@
 
 An interactive, single-file 3D WebGL observatory for exploring traversable wormhole geometry, Null Energy Condition (NEC) violations, quantum foam stabilization, and gravitational lensing in the browser.
 
+[![Launch Simulator](https://img.shields.io/badge/Launch%20Simulator-GitHub%20Pages-0284c7?style=for-the-badge)](https://heaven-livver.github.io/Morris-Thorne-Wormhole-Simulator)
+
 ## Overview
 
 Built with **Three.js (r128)**, **OrbitControls**, and custom **GLSL shaders**, this self-contained HTML application transitions from a flat Minkowski background to an open Morris-Thorne bridge with zero build steps or external CSS frameworks.
@@ -31,8 +33,8 @@ The simulation combines exact/analytical surface equations, frame-rate-independe
 
 ## Usage
 
-1. Download or clone `index.html`.
-2. Open it directly in any modern WebGL-capable browser (or serve it via a local static server).
+1. Open the live demo via the **Launch Simulator** button above, or download/clone `Morris-Thorne Wormhole Simulator.html`.
+2. Open the HTML file directly in any modern WebGL-capable browser (or serve it via a local static server).
 3. Drag to orbit and scroll to zoom; tune `f` toward `2.74` and click **Inject Exotic Matter** ($\rho < -1.00$) to open the throat.
 
 ## License
